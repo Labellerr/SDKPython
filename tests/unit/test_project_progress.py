@@ -274,7 +274,7 @@ def test_list_projects_with_progress_is_none_when_not_counted_yet():
     assert [item.progress for item in result] == [None, None, None]
 
 
-def test_list_projects_with_progress_skips_rows_with_null_status_code():
+def test_list_projects_with_progress_skips_rows_without_a_project_document():
     client = _client(
         _list(
             _row("p0", stats={"workflow": WORKFLOW}),
@@ -285,6 +285,30 @@ def test_list_projects_with_progress_skips_rows_with_null_status_code():
     result = list_projects_with_progress(client)
 
     assert [item.project.project_id for item in result] == ["p0"]
+
+
+def test_list_projects_with_progress_keeps_old_documents_without_status_code():
+    # Older project documents have no status_code but do have rotations.
+    rotations = {
+        "annotation_rotation_count": 1,
+        "review_rotation_count": 1,
+        "client_review_rotation_count": 1,
+    }
+    client = _client(
+        _list(
+            _row(
+                "p0",
+                status_code=None,
+                rotations=rotations,
+                stats={"workflow": WORKFLOW},
+            ),
+        )
+    )
+
+    result = list_projects_with_progress(client)
+
+    assert [item.project.project_id for item in result] == ["p0"]
+    assert result[0].progress.percent_complete == 88
 
 
 def test_list_projects_with_progress_applies_page_size():

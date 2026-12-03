@@ -86,6 +86,16 @@ class ProjectWithProgress(NamedTuple):
     """The stored count as of ``progress.computed_at``; None if not counted yet."""
 
 
+# Fields only a project document fills in. A row with no document comes from SQL only,
+# so all three are null. Older documents can lack status_code but still have rotations
+# and an annotation template, so status_code alone would drop them (66 on dev).
+_DOCUMENT_FIELDS = ("status_code", "rotations", "annotation_template_id")
+
+
+def _has_project_document(row: dict) -> bool:
+    return any(row.get(field) is not None for field in _DOCUMENT_FIELDS)
+
+
 def _list_project_rows(
     client: "LabellerrClient", page_size: Optional[int], include_stats: bool
 ) -> List[Tuple[dict, LabellerrProject]]:
@@ -93,7 +103,8 @@ def _list_project_rows(
     Fetch the project list in one request and build a project from each row.
 
     Returns ``(row, project)`` pairs, in list order. Rows with no project document
-    (``status_code`` null) and rows with an unknown data type are skipped.
+    (``status_code``, ``rotations`` and ``annotation_template_id`` all null) and rows
+    with an unknown data type are skipped.
     """
     unique_id = str(uuid.uuid4())
     # include_archived=true: this list hides archived projects unless asked, and
@@ -122,8 +133,7 @@ def _list_project_rows(
     # projects are built from the rows without another request.
     pairs = []
     for row in projects_data:
-        # No project document: the row comes from SQL only and status_code is null.
-        if row.get("status_code") is None:
+        if not _has_project_document(row):
             continue
         try:
             project = LabellerrProject(

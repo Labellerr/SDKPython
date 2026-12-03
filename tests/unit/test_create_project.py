@@ -668,8 +668,9 @@ class TestListProjects:
         assert project.created_at == 1700000000000
         assert project.attached_datasets == ["dataset-1"]
 
-    def test_list_projects_skips_rows_with_null_status_code(self, client):
-        """Rows with no project document (status_code null or missing) are skipped"""
+    def test_list_projects_skips_rows_without_a_project_document(self, client):
+        """Rows with no project document (status_code, rotations and
+        annotation_template_id all null or missing) are skipped"""
         mock_response = {
             "response": {
                 "projects": [
@@ -685,6 +686,48 @@ class TestListProjects:
             result = list_projects(client)
 
         assert [project.project_id for project in result] == ["p0", "p2"]
+
+    @pytest.mark.parametrize(
+        "field, value",
+        [
+            (
+                "rotations",
+                {
+                    "annotation_rotation_count": 1,
+                    "review_rotation_count": 1,
+                    "client_review_rotation_count": 1,
+                },
+            ),
+            ("annotation_template_id", "t1"),
+        ],
+    )
+    def test_list_projects_keeps_old_documents_without_status_code(
+        self, client, field, value
+    ):
+        """Older project documents have no status_code but do have rotations and an
+        annotation template; they are listed, as they were before"""
+        mock_response = {
+            "response": {
+                "projects": [
+                    {
+                        "project_id": "p0",
+                        "data_type": "image",
+                        "status_code": None,
+                        field: value,
+                    },
+                    {"project_id": "p1", "data_type": "image", "status_code": None},
+                ]
+            }
+        }
+
+        with patch.object(
+            client, "make_request", return_value=mock_response
+        ) as mock_request:
+            result = list_projects(client)
+
+        assert mock_request.call_count == 1
+        assert [project.project_id for project in result] == ["p0"]
+        assert result[0].status_code is None
 
     @pytest.mark.parametrize(
         "data_type, project_class",
