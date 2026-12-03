@@ -66,18 +66,24 @@ class CreateLocalExportParams(BaseModel):
 
 
 class StageProgress(BaseModel):
-    """Files in one workflow stage."""
+    """
+    Files in one workflow stage. Field names are the API's; the dashboard shows them
+    as "waiting", "in progress" and "sent back".
+    """
 
     queued: int
-    """Waiting for someone to pick them up."""
+    """Waiting for someone to pick them up (dashboard: "waiting")."""
     working: int
-    """Picked up and in progress."""
+    """Picked up and in progress (dashboard: "in progress")."""
     rework: int
-    """Sent back to this stage to be done again."""
+    """Sent back to this stage to be done again (dashboard: "sent back")."""
 
 
 class WorkflowStages(BaseModel):
-    """Files in each workflow stage."""
+    """
+    Files in each workflow stage (dashboard: "Annotation", "Review" and "Client
+    review"). Files in client review are what the dashboard calls "with the client".
+    """
 
     annotation: StageProgress
     review: StageProgress
@@ -87,7 +93,8 @@ class WorkflowStages(BaseModel):
 class ProjectProgress(BaseModel):
     """
     How far a project's files have got through the workflow, all counted at one
-    instant (``computed_at``). Fields match the API; unknown fields are ignored.
+    instant (``computed_at``). Field names are the API's, not the dashboard's labels
+    (each field's docstring gives the dashboard's word); unknown fields are ignored.
     """
 
     file_count: int
@@ -99,13 +106,32 @@ class ProjectProgress(BaseModel):
     stages: WorkflowStages
     """Queued, working and rework files for annotation, review and client review."""
     done: int
-    """Files accepted."""
+    """
+    Files accepted (dashboard: "Accepted"). Not the "Done" the dashboard shows next to
+    a stage that has no files left.
+    """
     blocked: int
-    """Files set aside (skipped too many times)."""
-    finished: int
-    """Accepted, with the client, or set aside: the dashboard's "complete"."""
+    """Files set aside, skipped too many times (dashboard: "Set aside")."""
     computed_at: int
     """When the files were counted, in epoch milliseconds."""
+
+    @property
+    def finished(self) -> int:
+        """
+        Accepted, with the client, or set aside: what the dashboard counts as complete.
+
+        The API doesn't send this, so it's worked out the same way as the backend and
+        the dashboard: done + blocked + files in client review (queued, working and
+        rework).
+        """
+        client_review = self.stages.client_review
+        return (
+            self.done
+            + self.blocked
+            + client_review.queued
+            + client_review.working
+            + client_review.rework
+        )
 
     @property
     def percent_complete(self) -> int:
